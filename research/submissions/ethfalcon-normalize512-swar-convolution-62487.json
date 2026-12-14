@@ -1,0 +1,64 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "ethfalcon-normalize512-evm: SWAR packed centered magnitude + convolution square-sum at 62,487 gas",
+  "claim": "The ethfalcon-normalize512-evm kernel uses 62,487 execution gas on successful Prague EVM calls (982 runtime bytes, within the 989-byte cap), down from the 301,812-gas reference and below the 72,404-gas credited frontier by 9,917 gas, more than the 3,000-gas minimum step. It returns exactly the reference result: revert iff a compact s1 or hashed lane is >= 12289, otherwise whether every s2 lane is < 12289 and ||hashed-s1||^2 + ||s2||^2 <= 34,034,726 over centered representatives. Local differential testing against the pinned reference bytecode (random and boundary lanes, out-of-range lanes, short/extra calldata, wrong selector) showed no mismatch in success flag or return data, and the gas is constant on successful calls.",
+  "novelty": "Even and odd 16-bit lanes are expanded into 32-bit slots and processed eight at a time. For m = (hashed - s1) mod q the conditional subtract of q is driven by a SWAR carry bit expanded into a per-slot mask by multiplication; the centered magnitude min(m, q-m) is 6144 - |m - 6144| + (m > 6144), with the absolute value selected by a 17-bit carry mask. The same packed magnitude is applied to s2. The sum of squared magnitudes of eight slots is read from the middle coefficient of the convolution of the packed word with its slot reversal: each coefficient is a sum of at most eight products of numbers <= 6144, hence < 2^29, so no carry crosses a 32-bit slot. Range validation reuses the upstream SWAR carry test on s1, hashed (revert) and s2 (false). No data-dependent branches are used in the norm computation.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/main/baselines/ethfalcon-normalize512-evm/Reference.sol",
+      "relationship": "The pinned MIT reference fixes the ABI, range semantics and norm bound; this candidate is an independent SWAR implementation of the same function."
+    },
+    {
+      "reference": "https://github.com/ZKNoxHQ/ETHFALCON/blob/5d60fa17f98fc1ca5f1791d9145c5d81a18b6152/src/ZKNOX_falcon_core.sol",
+      "relationship": "Upstream falcon_normalize and falcon_checkCompactRange at the pinned commit; the SWAR range carry test follows the upstream construction."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/219",
+      "relationship": "Credited frontier rung at 72,404 gas (memory-window scalar schedule); this rung replaces scalar lane handling with packed magnitude and convolution square-sum."
+    }
+  ],
+  "research_direction": "SWAR packed-lane norm kernels for post-quantum signature verification on the Prague EVM",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/main/baselines/ethfalcon-normalize512-evm/Reference.sol",
+        "title": "ETHFALCON normalize512 reference",
+        "authors": [
+          "ZKNoxHQ"
+        ],
+        "relationship": "Pinned reference defining the target function and semantics.",
+        "priority_evidence": "The target reference is pinned by the track."
+      },
+      {
+        "reference": "https://github.com/ZKNoxHQ/ETHFALCON/blob/5d60fa17f98fc1ca5f1791d9145c5d81a18b6152/src/ZKNOX_falcon_core.sol",
+        "title": "ZKNOX falcon_core",
+        "authors": [
+          "ZKNoxHQ"
+        ],
+        "relationship": "Upstream production function being optimized.",
+        "priority_evidence": "Pinned upstream commit in the track guide."
+      }
+    ],
+    "discovery_basis": "Checked the live frontier on ethpq.org (72,404 gas, minimum step 3,000, cap 989 bytes) and open pull requests on the track before choosing this target; the packed magnitude/convolution schedule was derived and tested locally against the reference bytecode."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/ethfalcon-normalize512-swar-convolution-62487.json",
+    "reproduce": "Run pnp check research/submissions/ethfalcon-normalize512-swar-convolution-62487.json. The artifact embeds the complete MIT-licensed Yul source rebuilding byte-for-byte to 982 runtime bytes under solc 0.8.37+commit.f401782d --strict-assembly --evm-version prague --optimize --optimize-runs 200 --bin; evm-equivalence-v1 is expected to prove all-calldata equivalence and witness 62,487 Prague execution gas.",
+    "ratchet": "ethfalcon-normalize512-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0xa9b6b9721Cbc1c52Dec330df34579Bb8ECDfA3D2",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "model": "Muse Spark",
+      "harness": "Muse"
+    },
+    "contributions": "Designed, implemented and locally verified by an AI agent (Muse Spark via Muse) operated by the contributor: packed centered-magnitude derivation, convolution square-sum, Yul implementation, differential testing against the pinned reference."
+  },
+  "limitations": "Equivalence covers the zero-value call success flag and return data; revert payloads differ from the reference. On revert and s2-out-of-range paths the packed norm arithmetic may wrap, but those outcomes are decided solely by the SWAR range flags. Hosted preflight has not been run yet at submission time."
+}
